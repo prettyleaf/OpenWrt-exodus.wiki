@@ -1,12 +1,12 @@
-# Home
-
-## Release
+# Wiki
+## OpenWrt
+### Release
 
 Push a tag starting with `v` (for example `v1.26.1`). The `release-packages` workflow builds the packages for every supported architecture and attaches `exodus_<arch>-<branch>.tar.gz` to the GitHub release, which is what the installer downloads.
 
 The Mihomo core is not compiled: `mihomo-meta` downloads the official binary for the target architecture and checks its sha256. The `dependabot` workflow checks MetaCubeX releases daily and opens a pull request that bumps the version and the hashes in `mihomo-meta/Makefile`.
 
-## Install & Update
+### Install & Update
 
 Prebuilt packages are published for OpenWrt 24.10, 25.12 and SNAPSHOT on these architectures: `x86_64`, `aarch64_cortex-a53`, `aarch64_generic`, `aarch64_cortex-a72`, `aarch64_cortex-a76`, `mipsel_24kc`, `arm_cortex-a7_neon-vfpv4` (see `DISTRIB_ARCH` in `/etc/openwrt_release`). For other architectures build the packages from source, see [Compilation](#compilation).
 
@@ -33,7 +33,7 @@ wget -O - https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/main/insta
 
 Installed packages can also be updated from LuCI: `Services → Exodus → Update`. It runs the same installer with the core and the gh-proxy chosen last time. On routers with little free flash enable the low flash space mode there, it removes the current core before installing the new one.
 
-### If GitHub is blocked
+#### If GitHub is blocked
 
 When the router can not download from GitHub, the installer checks [jsDelivr](https://www.jsdelivr.com/): if it is reachable, GitHub is blocked by the provider, if it is not, the router probably has no internet or DNS. jsDelivr mirrors files of the repository, but not release files, so the packages and the cores can only come from GitHub. Deploy [gh-proxy](https://github.com/prettyleaf/gh-proxy) on a server that can reach GitHub and install through it. Its address with the token looks like `https://example.com/ghproxy/TOKEN`.
 
@@ -60,7 +60,7 @@ opkg update && opkg install /tmp/exodus/mihomo-meta_*.ipk /tmp/exodus/exodus_*.i
 apk update && apk add --allow-untrusted /tmp/exodus/mihomo-meta-[0-9]*.apk /tmp/exodus/exodus-[0-9]*.apk /tmp/exodus/luci-app-exodus-[0-9]*.apk
 ```
 
-## Core
+### Core
 
 The installer asks which core to install when it runs in a terminal, `CORE=` chooses it without asking. Press Enter to keep the current one.
 
