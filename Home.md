@@ -71,3 +71,5 @@ The installer asks which core to install when it runs in a terminal, `CORE=` cho
 | Prizrak-Core | `prizrak` | the latest release of [legiz-ru/Prizrak-Core](https://github.com/legiz-ru/Prizrak-Core/releases), a fork of mihomo |
 
 Alpha and Prizrak-Core are downloaded from their GitHub releases for the architecture of the router and replace the binary of `mihomo-meta`, the package itself stays installed as a dependency. The chosen core is saved in `/etc/config/nikki`: the next runs of the installer and the update page update it to the latest build. Choosing Mihomo Meta again brings back the stable core of the installed `mihomo-meta` version.
+
+## Keenetic / Netcraze
