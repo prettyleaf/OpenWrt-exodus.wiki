@@ -1,5 +1,7 @@
 # Wiki
+
 ## OpenWrt
+
 ### Release
 
 Push a tag starting with `v` (for example `v1.26.1`). The `release-packages` workflow builds the packages for every supported architecture and attaches `exodus_<arch>-<branch>.tar.gz` to the GitHub release, which is what the installer downloads.
@@ -73,3 +75,102 @@ The installer asks which core to install when it runs in a terminal, `CORE=` cho
 Alpha and Prizrak-Core are downloaded from their GitHub releases for the architecture of the router and replace the binary of `mihomo-meta`, the package itself stays installed as a dependency. The chosen core is saved in `/etc/config/nikki`: the next runs of the installer and the update page update it to the latest build. Choosing Mihomo Meta again brings back the stable core of the installed `mihomo-meta` version.
 
 ## Keenetic / Netcraze
+
+### Requirements
+
+- KeeneticOS 4.x or newer with the **OPKG** and **Netfilter subsystem kernel modules** components, and the IPv6 component for IPv6.
+- [Entware](https://help.keenetic.com/hc/en-us/articles/360021214160) installed (USB drive or internal storage) and about 70 MB free: the Mihomo core is about 40 MB, yq about 15 MB.
+- Architectures: `aarch64` (arm64), `mipsel` and `mips` (softfloat).
+- XKeen must be stopped and removed from autostart, both intercept the traffic.
+
+### Install & Update
+
+In the SSH console of Entware:
+
+```shell
+opkg update && opkg install curl
+curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/keenetic/install.sh | sh
+```
+
+The installer installs Entware packages (`curl jq ipset iptables ip-full lighttpd lighttpd-mod-cgi ca-bundle`), checks access to GitHub, asks for the [core](#core) and the password of the web UI, downloads Mihomo and yq. At the end it prints the address of the web UI, `http://192.168.1.1:9099/` by default.
+
+Options are passed as environment variables before `sh`:
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/keenetic/install.sh | CORE=alpha PASSWORD=secret sh
+```
+
+| Variable | Value |
+| --- | --- |
+| `CORE` | `meta` (stable Mihomo), `alpha` (Mihomo Alpha) or `prizrak` ([Prizrak-Core](https://github.com/legiz-ru/Prizrak-Core)) |
+| `GH_PROXY` | address of [gh-proxy](https://github.com/prettyleaf/gh-proxy) with the token when the provider blocks GitHub, e.g. `https://example.com/ghproxy/TOKEN` |
+| `PASSWORD` | password of the web UI on the first install, otherwise it is asked or generated |
+| `LOW_SPACE=1` | remove the current core before downloading the new one when there is not enough space |
+| `REF` | a branch or a tag instead of `keenetic` |
+
+### How To Use
+
+1. Open `http://<router address>:9099/` and log in. The web UI is in English and Russian, with light and dark themes.
+2. **Profiles**: add a subscription or upload a profile. HWID headers for panels with a device limit (Remnawave) are sent by default, their values are shown on the same page.
+3. **Status**: enable the service, choose the profile, choose the mode and the devices / Wi-Fi points / segments in the Devices section, then **Save & Apply**.
+4. **Settings** holds only what makes sense to change on Keenetic: proxy modes, ports and exclusions, DSCP, a few Mihomo options, your own rules, the service. Everything else (DNS servers, hosts, sniffer, rule providers) goes to the profile or to the mixin file on the **Editor** page, it is merged into the profile on every start.
+
+The **Dashboard** button opens Zashboard, the core downloads it on the first start.
+
+#### Wi-Fi Points and Devices
+
+Names of devices, Wi-Fi access points and parental control are read from RCI of the router at `127.0.0.1:79`, requests from the router itself need no token. The firmware version and the model for the HWID headers come from there too, or from `ndmc` when RCI does not answer. If the router does not give the list, only the neighbours of the router from its ARP table are shown.
+
+- **Segment** (Home network, Guest network and so on): all its devices.
+- **Wi-Fi point**: the devices connected to it at the moment. The list is synced with the router every 30 seconds.
+- **Device**: by MAC, with IPv4 and IPv6. The IP of a known device is saved as its MAC.
+
+DNS follows the choice: proxied devices ask Mihomo, the others ask the router.
+
+#### DSCP / QoS
+
+The marks are set by the devices. On Windows, with QoS policies: `gpedit.msc` → Policy-based QoS → Create new policy with the DSCP value for the application. On a Windows outside of a domain set this in the registry first:
+
+```
+[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\QoS]
+"Do not use NLA"="1"
+```
+
+and reboot. The marks are changed on Settings → DSCP. For mark 61 choose a proxy or a group of the profile there: Exodus adds separate listeners with it to the profile itself, there is no need to set up listeners by hand like in XKeen.
+
+Traffic that bypasses the proxy (mark 62, excluded devices) keeps hardware acceleration and QoS of the router. Per-device speed limits and priorities of IntelliQoS do not apply to proxied traffic: the router itself sends it out.
+
+#### Modes
+
+TCP goes through Redirect and UDP through TPROXY by default. TPROXY for TCP on Keenetic needs port 443 of the router free: move the web interface of the router to another port on the Users and access page. TUN is not supported, TUN of the profile is turned off.
+
+### Uninstall
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/keenetic/uninstall.sh | sh
+```
+
+With `KEEP_CONFIG=1` the settings, profiles and subscriptions in `/opt/etc/exodus` are kept. Entware packages are not removed, other applications may use them.
+
+### Command Line
+
+```shell
+exodus start | stop | restart | status
+exodus update_subscription <id>
+exodus hard_update     # remove downloaded providers, update the subscription and restart
+exodus debug           # report for an issue, server addresses and passwords are hidden
+exodus web restart     # restart the web UI
+exodus passwd          # change the password of the web UI
+```
+
+### Files
+
+| Path | Purpose |
+| --- | --- |
+| `/opt/etc/exodus/config.json` | settings |
+| `/opt/etc/exodus/mixin.yaml` | mixin file, merged into the profile on every start |
+| `/opt/etc/exodus/profiles/`, `subscriptions/` | profiles and subscriptions |
+| `/opt/etc/exodus/run/` | working directory of the core: profile for startup, providers, dashboard |
+| `/opt/share/exodus/` | scripts and the web UI |
+| `/opt/libexec/exodus/` | `mihomo` and `yq` |
+| `/tmp/exodus/log/` | logs of the app, the core and the update |
