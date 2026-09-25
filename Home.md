@@ -83,6 +83,13 @@ Alpha and Prizrak-Core are downloaded from their GitHub releases for the archite
 - Architectures: `aarch64` (arm64), `mipsel` and `mips` (softfloat).
 - XKeen must be stopped and removed from autostart, both intercept the traffic.
 
+| Component | Why |
+| --- | --- |
+| **Open Package support** (OPKG) | required, Entware runs on it |
+| **Kernel modules for Netfilter** | required: TPROXY (UDP, and TCP in the TPROXY mode) and the DSCP marks |
+| **IPv6 protocol** | for IPv6 through the proxy, always on in KeeneticOS 5 |
+| USB drives and the **Ext** file system | when Entware is on a USB drive |
+
 ### Install & Update
 
 In the SSH console of Entware:
@@ -107,6 +114,25 @@ curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/keenetic/
 | `PASSWORD` | password of the web UI on the first install, otherwise it is asked or generated |
 | `LOW_SPACE=1` | remove the current core before downloading the new one when there is not enough space |
 | `REF` | a branch or a tag instead of `keenetic` |
+
+nly `curl` is needed to start the installer, it installs the others itself. They can be installed beforehand, for example when `opkg` fails inside the installer:
+
+```shell
+opkg update
+opkg install curl ca-bundle jq ipset iptables ip-full lighttpd lighttpd-mod-cgi
+```
+
+| Package | Why |
+| --- | --- |
+| `curl` | downloads: the installer, subscriptions, updates; requests to the router |
+| `ca-bundle` | certificates for HTTPS |
+| `jq` | settings and the API of the web UI, the plain `jq` is enough |
+| `ipset` | sets of devices and networks in the rules |
+| `iptables` | the proxy rules, `ip6tables` is a part of it |
+| `ip-full` | the route and the rule of TPROXY |
+| `lighttpd`, `lighttpd-mod-cgi` | the web UI |
+
+The Mihomo core and yq are not Entware packages: the installer downloads them from GitHub into `/opt/libexec/exodus`.
 
 ### How To Use
 
@@ -174,3 +200,10 @@ exodus passwd          # change the password of the web UI
 | `/opt/share/exodus/` | scripts and the web UI |
 | `/opt/libexec/exodus/` | `mihomo` and `yq` |
 | `/tmp/exodus/log/` | logs of the app, the core and the update |
+
+### Subscriptions
+
+- A subscription is downloaded again by its interval: set by hand in hours, or the one of the provider (`profile-update-interval`), otherwise every hour; `0` updates it only by the **Update** button. The start uses the saved file and does not wait for the provider.
+- The running core gets a changed subscription without a restart, connections and chosen proxies are kept. A subscription that fails the check is not applied.
+- `profile-title` of the provider becomes the name of the subscription. With `announce` a block with the announce appears on top of the Status page, with the logo from `profile-logo` and a **Support** button from `support-url`. Traffic and expiry come from `subscription-userinfo`.
+- HWID headers (`x-hwid`, `x-device-os`, `x-ver-os`, `x-device-model`) are sent by default for panels with a device limit, their values are on Settings → Service.
