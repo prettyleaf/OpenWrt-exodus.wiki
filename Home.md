@@ -4,7 +4,21 @@
 
 ### Release
 
-Push a tag starting with `v` (for example `v1.26.1`). The `release-packages` workflow builds the packages for every supported architecture and attaches `exodus_<arch>-<branch>.tar.gz` to the GitHub release, which is what the installer downloads.
+Push a tag `vMAJOR.MINOR.PATCH` (for example `v1.27.0`). The `release-packages` workflow writes the version of the tag into `exodus` and `luci-app-exodus`, builds the packages for every supported architecture and attaches `exodus_<arch>-<branch>.tar.gz` to the GitHub release, which is what the installer downloads. A tag of another form fails the release.
+
+#### Versions
+
+Exodus has one version for all routers, the version of the release:
+
+| Router | Where the version is |
+| --- | --- |
+| OpenWrt | the tag: `v1.27.0` builds `exodus` and `luci-app-exodus` 1.27.0-r1; `PKG_VERSION` in their Makefiles is for local builds |
+| Keenetic / Netcraze | `keenetic/opt/share/exodus/VERSION` of the `keenetic` branch |
+| Asus / Asuswrt-Merlin | `asuswrt/opt/share/exodus/VERSION` of the `asuswrt` branch |
+
+The Keenetic and Asuswrt-Merlin branches are installed from the branch itself, their version is raised together with their code; CI checks that it is `MAJOR.MINOR.PATCH`. Their update page offers an update when the code of the branch changes. `mihomo-meta` has the version of the Mihomo core it packages.
+
+Before 1.27.0 `exodus` had versions by date (`2026.04.08`), they are higher than 1.27.0 for the package managers: the installer installs the packages of the release with `opkg install --force-downgrade`, `apk add` installs the given files as they are.
 
 The Mihomo core is not compiled: `mihomo-meta` downloads the official binary for the target architecture and checks its sha256. The `dependabot` workflow checks MetaCubeX releases daily and opens a pull request that bumps the version and the hashes in `mihomo-meta/Makefile`.
 
@@ -56,11 +70,21 @@ Without gh-proxy, download `exodus_<arch>-<branch>.tar.gz` for your router from 
 # <arch> is DISTRIB_ARCH from /etc/openwrt_release, <branch> is openwrt-24.10, openwrt-25.12 or SNAPSHOT
 # if nikki is installed, remove it first (the config is kept): opkg remove luci-app-nikki nikki / apk del luci-app-nikki nikki
 mkdir -p /tmp/exodus && tar -x -z -f /tmp/exodus_<arch>-<branch>.tar.gz -C /tmp/exodus
-# for opkg (OpenWrt 24.10)
-opkg update && opkg install /tmp/exodus/mihomo-meta_*.ipk /tmp/exodus/exodus_*.ipk /tmp/exodus/luci-app-exodus_*.ipk
+# for opkg (OpenWrt 24.10), --force-downgrade replaces exodus versioned by date (2026.04.08) or a newer release
+opkg update && opkg install --force-downgrade /tmp/exodus/mihomo-meta_*.ipk /tmp/exodus/exodus_*.ipk /tmp/exodus/luci-app-exodus_*.ipk
 # for apk (OpenWrt 25.12 and SNAPSHOT)
 apk update && apk add --allow-untrusted /tmp/exodus/mihomo-meta-[0-9]*.apk /tmp/exodus/exodus-[0-9]*.apk /tmp/exodus/luci-app-exodus-[0-9]*.apk
 ```
+
+### Migrating from Nikki
+
+Exodus is a fork of Nikki and takes its settings as they are, the migration is the install:
+
+1. Run the installer from [Install & Update](#install--update). It removes `nikki`, `luci-app-nikki`, `luci-i18n-nikki-*` and the feed of Nikki, then installs Exodus in their place.
+2. The settings in `/etc/config/nikki`, the mixin file, profiles and subscriptions in `/etc/nikki` are kept, the service starts with them. It is still `/etc/init.d/nikki`.
+3. The pages move from `Services → Nikki` to `Services → Exodus`. Check the subscription and the devices on `App Config`: HWID headers are sent by default, they are turned off on `Profile` for a subscription that does not need them.
+
+Going back: remove the packages with the package manager (`opkg remove luci-app-exodus exodus` or `apk del luci-app-exodus exodus`) and install Nikki by its instructions, the settings stay. `uninstall.sh` removes the settings too.
 
 ### Core
 
@@ -115,7 +139,7 @@ curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/keenetic/
 | `LOW_SPACE=1` | remove the current core before downloading the new one when there is not enough space |
 | `REF` | a branch or a tag instead of `keenetic` |
 
-nly `curl` is needed to start the installer, it installs the others itself. They can be installed beforehand, for example when `opkg` fails inside the installer:
+Only `curl` is needed to start the installer, it installs the others itself. They can be installed beforehand, for example when `opkg` fails inside the installer:
 
 ```shell
 opkg update
@@ -133,6 +157,24 @@ opkg install curl ca-bundle jq ipset iptables ip-full lighttpd lighttpd-mod-cgi
 | `lighttpd`, `lighttpd-mod-cgi` | the web UI |
 
 The Mihomo core and yq are not Entware packages: the installer downloads them from GitHub into `/opt/libexec/exodus`.
+
+### Migrating from XKeen
+
+Exodus replaces XKeen with the Mihomo core, both intercept the same traffic and can not run together.
+
+1. Stop XKeen and turn off its autostart (`xkeen -stop`, `xkeen -auto off`), or remove it completely (`xkeen -remove`). The installer of Exodus stops with an error while XKeen is running.
+2. Install Exodus, see [Install & Update](#install--update-1).
+3. **Profiles**: add the subscription of your provider, the same link as in `proxy-providers` of XKeen. Or take the whole config of XKeen as a profile and choose `File: xkeen.yaml` on **Status**:
+
+   ```shell
+   cp /opt/etc/mihomo/config.yaml /opt/etc/exodus/profiles/xkeen.yaml
+   ```
+
+   Exodus sets its ports, the DNS listener, the API and the dashboard over the profile, TUN of the profile is turned off.
+4. **Status → Devices**: XKeen proxies the devices of the `XKeen` access policy, Exodus chooses them here. To proxy only them, choose the mode **Only selected** and these devices or their segment. The policy can be removed in the router afterwards.
+5. **Settings**: the DSCP marks 61, 62 and 63 are the same as in XKeen. The ports of `port_proxying.lst` and `port_exclude.lst` and the networks of `ip_exclude.lst` from `/opt/etc/xkeen` go to **Ports and exclusions**.
+
+Going back to XKeen: turn off **Enable** on **Status** or [uninstall](#uninstall) Exodus, then `xkeen -auto on` and `xkeen -start`.
 
 ### How To Use
 
@@ -207,3 +249,46 @@ exodus passwd          # change the password of the web UI
 - The running core gets a changed subscription without a restart, connections and chosen proxies are kept. A subscription that fails the check is not applied.
 - `profile-title` of the provider becomes the name of the subscription. With `announce` a block with the announce appears on top of the Status page, with the logo from `profile-logo` and a **Support** button from `support-url`. Traffic and expiry come from `subscription-userinfo`.
 - HWID headers (`x-hwid`, `x-device-os`, `x-ver-os`, `x-device-model`) are sent by default for panels with a device limit, their values are on Settings → Service.
+
+## Asus / Asuswrt-Merlin
+
+The web UI, the profiles, the subscriptions, DSCP and the command line are the same as on [Keenetic](#keenetic--netcraze), below are the differences.
+
+### Requirements
+
+- Asuswrt-Merlin on a Broadcom model with **Enable JFFS custom scripts and configs** (Administration → System), the installer turns it on. The stock firmware runs no user scripts: the rules are then restored only by the watcher, within 15 seconds after every restart of the firewall.
+- Entware on a USB drive (ext4), installed with [amtm](https://github.com/decoderman/amtm) (`amtm` → `ep`), and about 70 MB free on it.
+- Architectures: `arm64` (RT-AX86U, RT-AX88U, GT-AX6000 and other HND models) and `armv7` (RT-AX58U, RT-AC68U and others). Models without an FPU, like RT-AC68U, get the `armv5` build of the core.
+- Other transparent proxies (XRAYUI and similar addons) stopped and removed from autostart.
+- UDP through the proxy needs the TPROXY module of the firmware. Without it UDP goes directly and TCP is redirected, the app log tells about it.
+
+### Install & Update
+
+In the SSH console of the router (Administration → System → Enable SSH):
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/asuswrt/install.sh | sh
+```
+
+The variables are the same as on Keenetic, `REF` defaults to `asuswrt`. The installer installs `curl jq ca-bundle lighttpd lighttpd-mod-cgi` from Entware; iptables and ipset are of the firmware, they match its kernel. At the end it prints the address of the web UI, `http://192.168.50.1:9099/` with the default address of the router.
+
+### How It Works
+
+- The firmware restores its iptables tables without the rules of addons on every restart of the firewall. The installer adds a line marked `# exodus` to `/jffs/scripts/firewall-start` and `/jffs/scripts/nat-start`, right after the shebang, the lines of other addons are kept; they apply the rules again. The watcher checks them every 15 seconds too.
+- `/jffs/scripts/unmount` stops the proxy before its USB drive is unmounted, the rules must not stay without the core.
+- **Wi-Fi networks** are the radios (`wl0`, `wl1`, `wl2`) and the guest networks (`wl0.1` and others): the devices connected to them on this router, from `wl assoclist`, synced every 30 seconds. Clients of AiMesh nodes are not seen. Names of devices come from the client list of the router (`custom_clientlist`), DHCP and its network map.
+- **Respect parental control**: the proxied traffic goes to the router itself, past the filtering of forwarded traffic, so it is checked by the parental control chain of the firmware (`PControls`): blocked devices and time scheduling apply to it too.
+- `router.asus.com`, `www.asusrouter.com` and `www.asusnetwork.net` resolve to the router, names of the local domain are asked from the router.
+- The route table of TPROXY is 7892: 111–115 belong to the VPN clients of Merlin.
+
+### Migrating from Another Proxy
+
+Stop the other addon (XRAYUI, a Clash or sing-box addon) and turn off its autostart, install Exodus and add the subscription of your provider on **Profiles**. A Mihomo (Clash Meta) config can be uploaded as a profile as it is, an Xray config does not fit.
+
+### Uninstall
+
+```shell
+curl -fsSL https://raw.githubusercontent.com/prettyleaf/openwrt-exodus/asuswrt/uninstall.sh | sh
+```
+
+The lines of Exodus are removed from `/jffs/scripts`, the lines of other addons are kept. `KEEP_CONFIG=1` keeps `/opt/etc/exodus`.
